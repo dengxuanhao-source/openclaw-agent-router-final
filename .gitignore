@@ -1,0 +1,32 @@
+# 敏感信息
+*.key
+*.secret
+**/config/*_config.yaml
+credentials/
+tokens/
+secrets/
+.env
+
+# API Keys - 绝对不允许提交
+*api_key*
+*client_id*
+*client_secret*
+lin_api_*
+GOCSPX-*
+
+# 临时文件
+*.tmp
+*.log
+*.pyc
+__pycache__/
+.DS_Store
+node_modules/
+
+# 测试数据
+test_*.json
+*_test_results_*.md
+*report_*.json
+
+# 本地配置
+local_*
+dev_*
