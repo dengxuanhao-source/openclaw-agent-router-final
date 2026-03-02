@@ -9,7 +9,7 @@ import requests
 import json
 import logging
 from datetime import datetime
-from code_analyzer import CodebaseAnalyzer
+from enhanced_code_analyzer import EnhancedCodeAnalyzer
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +36,7 @@ class TestingHandler:
         }
         
         logger.info("初始化Testing团队处理器...")
-        self.code_analyzer = CodebaseAnalyzer(codebase_paths)
+        self.code_analyzer = EnhancedCodeAnalyzer(codebase_paths)
         
     def process_webhook(self, webhook_data):
         """处理n8n webhook数据"""
@@ -50,25 +50,18 @@ class TestingHandler:
             
             logger.info(f"处理issue: {title}")
             
-            # 进行智能代码分析
-            analysis_result = self.code_analyzer.analyze_issue_location(title, description)
+            # 进行增强版智能代码分析
+            error_logs = webhook_data.get('error_logs', '')
+            analysis_result = self.code_analyzer.analyze_bug_root_cause(title, description, error_logs)
             
-            # 提取分析结果
-            assignee = analysis_result.get('most_likely_team')
+            # 提取分析结果  
+            assigned_person = analysis_result.get('suggested_assignee', 'Jin Xu')
             confidence = analysis_result.get('confidence', 0)
             reasoning = analysis_result.get('reasoning', '')
-            
-            # 映射团队到具体负责人
-            assignee_mapping = {
-                'frontend': 'Jin Xu',
-                'backend': 'Ethan', 
-                'mobile': 'Gary Zhou'
-            }
-            
-            assigned_person = assignee_mapping.get(assignee, 'Jin Xu')  # 默认前端
+            failure_points = analysis_result.get('failure_points', [])
             
             # 生成智能标签
-            labels = self._generate_labels(title, description, assignee)
+            labels = self._generate_enhanced_labels(title, description, failure_points)
             
             # 确定优先级
             priority = self._determine_priority(title, description)
@@ -100,7 +93,9 @@ class TestingHandler:
                         "confidence": confidence,
                         "reasoning": reasoning,
                         "labels": labels,
-                        "priority": priority
+                        "priority": priority,
+                        "failure_points": failure_points,
+                        "analysis_details": analysis_result.get('analysis_details', {})
                     },
                     "original_issue_closed": closed_original,
                     "created_at": datetime.now().isoformat()
@@ -113,27 +108,39 @@ class TestingHandler:
             logger.error(f"处理webhook异常: {str(e)}")
             return None
     
-    def _generate_labels(self, title, description, team):
-        """根据内容生成智能标签"""
+    def _generate_enhanced_labels(self, title, description, failure_points):
+        """根据内容和故障点生成智能标签"""
         labels = []
         
         content = f"{title} {description}".lower()
         
-        # 问题类型标签
+        # 基于故障点的精确标签
+        if '网络问题' in failure_points:
+            labels.append('Network Issue')
+        if '数据问题' in failure_points:
+            labels.append('Data Issue')
+        if '界面问题' in failure_points:
+            labels.append('UI/UX')
+        if '认证问题' in failure_points:
+            labels.append('Authentication')
+        if '性能问题' in failure_points:
+            labels.append('Performance')
+        
+        # 传统问题类型标签
         if any(keyword in content for keyword in ['bug', '错误', '问题', '失败', '异常']):
             labels.append('Bug')
         elif any(keyword in content for keyword in ['功能', 'feature', '需求', '建议']):
-            labels.append('Feature Request') 
-        elif any(keyword in content for keyword in ['界面', 'ui', '显示', '样式']):
-            labels.append('UI/UX')
-        elif any(keyword in content for keyword in ['性能', 'performance', '慢', '卡顿']):
-            labels.append('Performance')
-        else:
-            labels.append('General')
+            labels.append('Feature Request')
         
-        # 团队标签
-        if team:
-            labels.append(team.capitalize())
+        # 优先级相关标签
+        if any(keyword in content for keyword in ['紧急', 'urgent', '严重', 'critical']):
+            labels.append('High Priority')
+        elif any(keyword in content for keyword in ['阻塞', 'blocking', '无法']):
+            labels.append('Blocking')
+        
+        # 如果没有标签，添加默认标签
+        if not labels:
+            labels.append('General')
         
         return labels
     
@@ -158,16 +165,17 @@ class TestingHandler:
 **来源**: {source}
 **产品**: web App
 
-**🤖 智能分析结果**:
+**🤖 增强版智能分析结果**:
 - **建议分配**: {assignee}
-- **推理过程**: {reasoning}
+- **深度分析**: {reasoning}
 - **建议标签**: {', '.join(labels) if labels else '无'}
 
-**原始描述**: {description}
+**原始问题描述**: {description}
 
 ---
 
-*由n8n → Agent Router智能分析创建*
+*由n8n → Enhanced Agent Router深度分析创建*
+*分析引擎: 代码依赖 + 错误日志 + 故障点检测*
 *处理时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}*"""
     
     def _create_linear_issue(self, title, description, assignee=None, priority=1):
